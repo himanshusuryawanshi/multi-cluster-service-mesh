@@ -65,12 +65,12 @@ jobs:
           EOF
 
   plan:
-    # Authenticated plan runs ONLY on the trusted main ref (after review+merge).
-    # PRs get the static-checks job above, which uses NO GCP credentials:
-    # PR-controlled Terraform code must never refresh state with the executor
-    # identity (state could be exfiltrated via data sources in the PR diff).
-    # The apply workflow re-plans under the approval gate.
-    if: github.ref == 'refs/heads/main'
+    # Authenticated plan runs ONLY on the trusted main ref AND only after WIF
+    # + the GCS remote backend are approved and configured (vars.WIF_PROVIDER
+    # set in repo variables). Running an authenticated plan with LOCAL state
+    # against an empty runner workspace would misrepresent the deployment —
+    # so until that approval, this job stays disabled and static-checks is CI.
+    if: github.ref == 'refs/heads/main' && vars.WIF_PROVIDER != ''
     runs-on: ubuntu-latest
     needs: static-checks
     permissions:

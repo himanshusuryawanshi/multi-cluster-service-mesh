@@ -19,13 +19,13 @@ locals {
   # the learning workflow can tear them down cheaply.
   primary_clusters = {
     development = {
-      environment         = "development"
-      location            = "us-central1-a"
-      machine_type        = "e2-small"
-      node_count          = 1
-      autoscaling         = true
-      min_node_count      = 1
-      max_node_count      = 2
+      environment    = "development"
+      location       = "us-central1-a"
+      machine_type   = "e2-small"
+      node_count     = 1
+      autoscaling    = true
+      min_node_count = 1
+      max_node_count = 2
       # RAPID postponed (ADR-0001 amendment, Stage 12): managed CSM
       # provisioning on the rapid channel failed repeatedly with Google-side
       # internal errors in this project; REGULAR is proven on staging/production.
