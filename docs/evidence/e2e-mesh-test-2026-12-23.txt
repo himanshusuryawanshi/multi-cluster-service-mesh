@@ -1,0 +1,28 @@
+# End-to-End Mesh Test Evidence — sanitized transcript
+# Script: scripts/e2e-mesh-test.sh
+# Date: 2026-12-23 (executed during this documentation pass; exit code 0)
+# Command: ./scripts/e2e-mesh-test.sh
+# Sanitization: project ID -> [PROJECT]; kubeconfig contexts -> [context:*];
+#   private pod IP -> [pod-ip]; pod instance names -> [pod].
+# No credentials, tokens, kubeconfigs, or raw audit logs are included.
+== 1. Fleet mesh health (staging + production) ==
+  [PASS] staging mesh: TRAFFIC_DIRECTOR ACTIVE
+  [PASS] production mesh: TRAFFIC_DIRECTOR ACTIVE
+== 2. Workload readiness ==
+  [PASS] app=frontend ready in [context:staging] (1/1)
+  [PASS] app=backend ready in [context:production] (1/1)
+== 3. Cross-cluster request (staging frontend -> production backend) ==
+  [PASS] frontend received 200 from cluster=production (cross-cluster)
+         {"service": "mesh-echo", "cluster": "production", "version": "1.0.0", "pod": "backend-[pod]", "time": "2026-12-23T11:21:47Z"}
+== 4. Envoy endpoint is inside the production pod CIDR ==
+  [PASS] backend endpoint in production pod CIDR: [pod-ip]:8080
+== 5. mTLS transport on the outbound backend cluster ==
+  [PASS] Istio mTLS transport + SPIFFE SAN validation present (tlsMode-istio x15)
+== 6. Rogue service account denied (403) ==
+  [PASS] rogue client received 403 (AuthorizationPolicy)
+== 7. STRICT mTLS rejects unmeshed plaintext ==
+  [PASS] unmeshed plaintext rejected (curl code: 000 — no HTTP response)
+
+== RESULT: 9 passed, 0 failed ==
+
+exit code: 0 (9 passed, 0 failed)

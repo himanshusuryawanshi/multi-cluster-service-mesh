@@ -1,0 +1,72 @@
+%% Multi-Cluster Service Mesh Governance — architecture with live component status
+%% Status legend: ✅ active/verified · ⏳ pending/approval-gated · ⛔ stalled (known issue)
+flowchart TB
+    classDef active fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef pending fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef stalled fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    classDef neutral fill:#f1f5f9,stroke:#475569,color:#0f172a
+
+    subgraph GH["GitHub — himanshusuryawanshi/multi-cluster-service-mesh (private)"]
+        REPO["Terraform · config-sync/ · mesh-echo app"]
+        CI["GitHub Actions<br/>fmt · validate · tests (PRs)<br/>apply / sign-attest: WIF-gated ⏳"]
+        class CI pending
+    end
+
+    subgraph GCP["GCP project (single project, single VPC)"]
+        VPC["mesh-vpc — private nodes<br/>Dataplane V2 · Cloud NAT"]
+        class VPC active
+
+        subgraph CLUSTERS["GKE Fleet — 3 memberships"]
+            DEV["development<br/>us-central1-a · 1.37.3"]
+            class DEV stalled
+            STG["staging<br/>us-central1-b · 1.36.6"]
+            class STG active
+            PRD["production<br/>us-central1-c · 1.36.6"]
+            class PRD active
+        end
+
+        MESH["Managed Cloud Service Mesh<br/>STG + PRD: TRAFFIC_DIRECTOR ACTIVE ✅<br/>DEV: ISTIOD FAILED_PRECONDITION ⛔"]
+        class MESH active
+
+        AR["Artifact Registry<br/>mesh-platform (immutable tags)"]
+        class AR active
+        BZ["Binary Authorization<br/>policy: ALWAYS_ALLOW ⏳<br/>(attestation pipeline live ✅)"]
+        class BZ pending
+        CS["Config Sync + RootSync<br/>reconciliation pending capacity ⏳"]
+        class CS pending
+        MON["Cloud Monitoring + Logging<br/>30d retention · dashboards · alerts"]
+        class MON active
+    end
+
+    subgraph DEMO["mesh-demo namespace — verified application path"]
+        FE["frontend (client)<br/>staging · SA frontend"]
+        class FE active
+        RG["rogue-client<br/>production · SA rogue-client<br/>(identity-based denial)"]
+        class RG active
+        BE["backend mesh-echo<br/>production ONLY · SA backend"]
+        class BE active
+        APOL["AuthorizationPolicy<br/>allow frontend · deny rogue ✅<br/>PeerAuthentication STRICT mTLS ✅"]
+        class APOL active
+        PLAIN["unmeshed plaintext<br/>rejected ✅"]
+        class PLAIN active
+    end
+
+    %% Trust chain
+    REPO -->|"git push"| CS
+    CS -->|"RootSync reconcile<br/>(pending capacity ⏳)"| STG
+    CS --> PRD
+    CI -.->|"OIDC / WIF ⏳ not active"| GCP
+    REPO -->|"build + sign + attest (KMS)"| AR
+    AR -->|"attested digest"| BZ
+
+    %% Fleet + mesh
+    DEV & STG & PRD --> FLEET0["Fleet memberships ✅"]
+    class FLEET0 active
+    FLEET0 --> MESH
+    MESH -.->|"control plane ⛔ stalled"| DEV
+
+    %% Verified application path
+    FE -->|"mTLS (STRICT) ✅<br/>200 cluster=production"| BE
+    RG -->|"403 denied ✅"| BE
+    PLAIN -.->|"rejected ✅"| BE
+    APOL --- BE
