@@ -1,0 +1,57 @@
+# Approval-gated apply. The GitHub ENVIRONMENT (below: gcp-platform) must be
+# configured with required reviewers in repository Settings -> Environments —
+# that is the human approval gate (cannot be encoded in this file).
+# The WIF binding restricts this to the main branch (attribute.ref condition).
+name: terraform-apply
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tf-apply
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/main' # dispatches from other branches are rejected (defense in depth; WIF also requires this ref)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # WIF
+    environment: gcp-platform # REQUIRED reviewers configured in repo settings
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.2
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SA }}
+      - name: Terraform init
+        run: terraform -chdir=terraform init -input=false
+      - name: Terraform plan (reviewed in the approval summary)
+        run: |
+          terraform -chdir=terraform plan -input=false -out=tfplan
+          terraform -chdir=terraform show -no-color tfplan > plan.txt
+          cat plan.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Guard — refuse destructive plans
+        run: |
+          python3 - <<'EOF'
+          import json, subprocess, sys
+          p = json.loads(subprocess.run(["terraform", "-chdir=terraform", "show", "-json", "tfplan"],
+                                        capture_output=True, text=True).stdout)
+          destroys = sum(1 for r in p["resource_changes"] if "delete" in r["change"]["actions"])
+          if destroys > 0:
+              print(f"ABORTED: plan contains {destroys} destruction(s). Use scripts/destroy.sh manually.")
+              sys.exit(1)
+          EOF
+      - name: Terraform apply (environment reviewers approved above)
+        run: terraform -chdir=terraform apply -input=false -auto-approve tfplan
+      - name: Plan retention cleanup
+        if: always()
+        run: rm -f terraform/tfplan terraform/plan.txt

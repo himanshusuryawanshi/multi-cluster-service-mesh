@@ -1,0 +1,56 @@
+# Backend — PRODUCTION cluster only (deterministic cross-cluster test).
+# Image from OUR Artifact Registry, referenced by IMMUTABLE DIGEST, with a
+# verified Binary Authorization attestation (see scripts/sign-attest.sh).
+# The response identifies the serving cluster, version and pod.
+#
+# Sidecar resource overrides: mesh system components consume ~99% of e2-small
+# allocatable memory on these clusters (documented in
+# docs/COMPLETION_GAP_ANALYSIS.md); the injected proxy defaults to 128Mi
+# which does not fit. Cluster resizing was out of scope per mission rules.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: mesh-demo
+  annotations:
+    configsync.gke.io/cluster-name-selector: "production"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend
+      version: "1.0.0"
+  template:
+    metadata:
+      annotations:
+        sidecar.istio.io/proxyCPU: "10m"
+        sidecar.istio.io/proxyCPULimit: "200m"
+        sidecar.istio.io/proxyMemory: "8Mi"
+        sidecar.istio.io/proxyMemoryLimit: "256Mi"
+      labels:
+        app: backend
+        version: "1.0.0"
+    spec:
+      serviceAccountName: backend
+      containers:
+        - name: mesh-echo
+          image: us-central1-docker.pkg.dev/cycleft-517515/mesh-platform/mesh-echo@sha256:e55eefd241fd5dbc5df4272eed32cb0f0b450569de3c37e691fa83074a27a4d9
+          ports:
+            - containerPort: 8080
+          env:
+            - name: CLUSTER_NAME
+              value: "production"
+            - name: APP_VERSION
+              value: "1.0.0"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 15

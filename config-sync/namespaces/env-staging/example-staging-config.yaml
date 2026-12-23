@@ -1,0 +1,11 @@
+# Environment-specific example: applied ONLY to the staging cluster.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: environment-config
+  namespace: mesh-demo
+  annotations:
+    configsync.gke.io/cluster-name-selector: staging
+data:
+  environment: staging
+  log-level: info

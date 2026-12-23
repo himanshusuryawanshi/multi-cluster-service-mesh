@@ -1,0 +1,33 @@
+# Example configuration for terraform.tfvars.
+# Copy to terraform.tfvars (which is gitignored) and fill in real values.
+
+project_id = "cycleft-517515"
+region     = "us-central1"
+zone       = "us-central1-a"
+
+# CIDRs allowed to reach the GKE control planes. Find your egress IP with:
+#   curl -s https://api.ipify.org
+authorized_networks = ["203.0.113.10/32"]
+
+# Optional extra clusters, created and destroyed without editing any module.
+# additional_clusters = {
+#   testing = {
+#     location        = "us-central1-a"
+#     environment     = "testing"
+#     machine_type    = "e2-small"
+#     node_count      = 1
+#     release_channel = "REGULAR"
+#     labels          = { team = "qa" }
+#   }
+# }
+
+# Config Sync GitOps (Stage 8). Leave unset until the GitHub remote exists;
+# the fleet feature is enabled either way. Then set sync_repo, create the
+# read-only deploy key, and bootstrap git-creds per cluster — see
+# config-sync/README.md and modules/config-management/README.md.
+# config_sync = {
+#   sync_repo   = "git@github.com:<org>/<repo>.git"
+#   sync_branch = "main"
+#   policy_dir  = "config-sync"
+#   secret_type = "ssh"
+# }

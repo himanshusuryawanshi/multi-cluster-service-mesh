@@ -1,0 +1,43 @@
+# Frontend (client) — STAGING cluster only. Calls the backend Service; the
+# mesh (fleet-based TRAFFIC_DIRECTOR endpoint discovery) routes to the
+# backend endpoints in production, so responses identify cluster=production.
+# Client-mode logs accumulate in `kubectl logs` as running evidence.
+#
+# Sidecar overrides: see docs/COMPLETION_GAP_ANALYSIS.md (e2-small memory).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: mesh-demo
+  annotations:
+    configsync.gke.io/cluster-name-selector: "staging"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      annotations:
+        sidecar.istio.io/proxyCPU: "10m"
+        sidecar.istio.io/proxyCPULimit: "200m"
+        sidecar.istio.io/proxyMemory: "8Mi"
+        sidecar.istio.io/proxyMemoryLimit: "256Mi"
+      labels:
+        app: frontend
+    spec:
+      serviceAccountName: frontend
+      containers:
+        - name: mesh-echo
+          image: us-central1-docker.pkg.dev/cycleft-517515/mesh-platform/mesh-echo@sha256:e55eefd241fd5dbc5df4272eed32cb0f0b450569de3c37e691fa83074a27a4d9
+          command: ["python", "/app/app.py", "--client", "http://backend.mesh-demo.svc.cluster.local:8080", "15"]
+          env:
+            - name: CLUSTER_NAME
+              value: "staging"
+            - name: APP_VERSION
+              value: "frontend-1.0.0"
+          readinessProbe:
+            exec:
+              command: ["python", "-c", "print('ok')"]
+            initialDelaySeconds: 2
+            periodSeconds: 10

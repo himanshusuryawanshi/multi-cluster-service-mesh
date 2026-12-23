@@ -1,0 +1,45 @@
+# Rogue client — PRODUCTION cluster (same mesh trust domain; the test
+# targets SERVICE ACCOUNT identity, not location). Same rights as any other pod at the
+# network layer, but its service account is NOT in backend's
+# AuthorizationPolicy: every /hello call must be rejected with 403.
+# Sidecar overrides: see docs/COMPLETION_GAP_ANALYSIS.md (e2-small memory).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rogue-client
+  namespace: mesh-demo
+  annotations:
+    configsync.gke.io/cluster-name-selector: "production"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rogue-client
+  namespace: mesh-demo
+  annotations:
+    configsync.gke.io/cluster-name-selector: "production"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rogue-client
+  template:
+    metadata:
+      annotations:
+        sidecar.istio.io/proxyCPU: "10m"
+        sidecar.istio.io/proxyCPULimit: "200m"
+        sidecar.istio.io/proxyMemory: "8Mi"
+        sidecar.istio.io/proxyMemoryLimit: "256Mi"
+      labels:
+        app: rogue-client
+    spec:
+      serviceAccountName: rogue-client
+      containers:
+        - name: mesh-echo
+          image: us-central1-docker.pkg.dev/cycleft-517515/mesh-platform/mesh-echo@sha256:e55eefd241fd5dbc5df4272eed32cb0f0b450569de3c37e691fa83074a27a4d9
+          command: ["python", "/app/app.py", "--client", "http://backend.mesh-demo.svc.cluster.local:8080", "30"]
+          env:
+            - name: CLUSTER_NAME
+              value: "rogue"
+            - name: APP_VERSION
+              value: "rogue-1.0.0"

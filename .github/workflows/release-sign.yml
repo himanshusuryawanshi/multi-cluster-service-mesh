@@ -1,0 +1,84 @@
+# Image release pipeline: build -> push to Artifact Registry -> sign with the
+# KMS key -> create the attestation -> verify. Uses the KEYLESS ci-image-signer
+# service account via WIF (the private KMS key never leaves Cloud KMS).
+# Requires: github_wif enabled in Terraform (docs/ci-cd-setup.md).
+name: release-sign
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "Image name under the repository (e.g. backend, frontend)"
+        required: true
+        default: backend
+      tag:
+        description: "Unique, non-reusable tag (e.g. <git-sha>-<run-number>)"
+        required: true
+      build_context:
+        description: "Path to the Docker build context"
+        required: true
+        default: kubernetes/apps/backend
+
+permissions:
+  contents: read
+
+jobs:
+  build-sign-attest:
+    # Pins job_workflow_ref to release-sign.yml@refs/heads/main — the ref the
+    # WIF binding trusts. Dispatches from other branches are rejected here AND
+    # at the GCP side (the impersonation binding requires this exact ref).
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # WIF
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          # The SIGNER identity (keyless; bounded IAM — see security module):
+          service_account: ${{ vars.CI_SIGNER_SA }}   # e.g. ci-image-signer@PROJECT.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
+        env:
+          REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+
+      - name: Build and push (immutable-tag discipline)
+        run: |
+          REGISTRY="${REGION}-docker.pkg.dev/${GCP_PROJECT}/mesh-platform"
+          docker build -t "$REGISTRY/${{ inputs.app }}:${{ inputs.tag }}" "${{ inputs.build_context }}"
+          docker push "$REGISTRY/${{ inputs.app }}:${{ inputs.tag }}"
+        env:
+          GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+          REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+
+      - name: Sign and attest (stable-channel gcloud commands)
+        run: |
+          chmod +x scripts/sign-attest.sh
+          scripts/sign-attest.sh \
+            --project "${{ vars.GCP_PROJECT }}" \
+            --region "${{ vars.GCP_REGION || 'us-central1' }}" \
+            --image-path "${REGION}-docker.pkg.dev/${GCP_PROJECT}/mesh-platform/${{ inputs.app }}" \
+            --image-tag "${{ inputs.tag }}" \
+            --attestor mesh-platform-attestor \
+            --key mesh-image-signer \
+            --keyring mesh-attestors \
+            --key-version "$(terraform -chdir=terraform output -raw signing_key_version 2>/dev/null || echo 1)"
+        env:
+          GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+          REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+
+      - name: Output digest for manifest update
+        run: |
+          REGISTRY="${REGION}-docker.pkg.dev/${GCP_PROJECT}/mesh-platform"
+          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' \
+            "$REGISTRY/${{ inputs.app }}:${{ inputs.tag }}" | cut -d@ -f2)
+          echo "Update the Config Sync manifest to: $REGISTRY/${{ inputs.app }}@${DIGEST}" | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+          REGION: ${{ vars.GCP_REGION || 'us-central1' }}

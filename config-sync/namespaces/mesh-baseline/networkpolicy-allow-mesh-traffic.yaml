@@ -1,0 +1,20 @@
+# Allow ingress into mesh-demo BACKEND pods from any source on the
+# application port ONLY. Dataplane V2-aware design (Stage 12 Phase A.1):
+# ipBlock rules never match pod traffic under DPv2, so source restriction is
+# delegated to the VPC firewall (pod-CIDR containment) and identity to the
+# mesh (STRICT mTLS + AuthorizationPolicy). All other ports and all other
+# mesh-demo pods remain under namespace default-deny.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mesh-demo-allow-mesh-traffic
+  namespace: mesh-demo
+spec:
+  podSelector:
+    matchLabels:
+      app: backend
+  policyTypes: ["Ingress"]
+  ingress:
+    - ports:
+        - port: 8080
+          protocol: TCP

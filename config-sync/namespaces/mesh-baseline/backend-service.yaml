@@ -1,0 +1,20 @@
+# Backend Service — identical in EVERY mesh-healthy cluster so fleet-based
+# TRAFFIC_DIRECTOR endpoint discovery can aggregate endpoints. The demo
+# deploys backend WORKLOADS only in production (deterministic cross-cluster
+# test: the staging frontend's responses must identify cluster=production).
+# Do NOT add cloud.google.com/neg annotations here: the GKE NEG controller
+# owns them (ownership contract in config-sync/README.md).
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: mesh-demo
+  labels:
+    app: backend
+spec:
+  selector:
+    app: backend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

@@ -1,0 +1,12 @@
+# Environment-specific example: applied ONLY to the development cluster.
+# configsync.gke.io/cluster-name-selector selects the target cluster(s).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: environment-config
+  namespace: mesh-demo
+  annotations:
+    configsync.gke.io/cluster-name-selector: development
+data:
+  environment: development
+  log-level: debug

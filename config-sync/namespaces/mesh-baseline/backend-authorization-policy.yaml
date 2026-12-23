@@ -1,0 +1,30 @@
+# Least-privilege authorization for the backend:
+#   - the frontend service account may GET /hello (works cross-cluster: one
+#     Mesh CA trust domain means the principal is identical from any cluster)
+#   - /healthz is intentionally open to ALL sources (rule without "from") so
+#     kubelet probes succeed under STRICT mTLS — the documented Istio
+#     health-check pattern
+#   - everything else (including the rogue-client service account) is denied
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: backend-allow-frontend
+  namespace: mesh-demo
+spec:
+  selector:
+    matchLabels:
+      app: backend
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/mesh-demo/sa/frontend
+      to:
+        - operation:
+            methods: ["GET"]
+            paths: ["/hello"]
+    - to:
+        - operation:
+            methods: ["GET"]
+            paths: ["/healthz"]

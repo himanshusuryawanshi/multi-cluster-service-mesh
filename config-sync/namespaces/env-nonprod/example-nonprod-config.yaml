@@ -1,0 +1,13 @@
+# Non-production shared example: applied to BOTH development and staging.
+# Multi-cluster selection uses a COMMA-SEPARATED list of Fleet membership
+# names (which equal the cluster names in this platform).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nonprod-shared-config
+  namespace: mesh-demo
+  annotations:
+    configsync.gke.io/cluster-name-selector: development,staging
+data:
+  tier: non-production
+  feature-flags: "beta-ui=true"

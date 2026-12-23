@@ -1,0 +1,11 @@
+# STRICT mutual TLS for the whole mesh-demo namespace, in EVERY cluster.
+# All sidecar-to-sidecar traffic must present a mesh certificate (Mesh CA,
+# fleet-wide trust). Unauthorized plaintext traffic is rejected by sidecars.
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: mesh-demo-strict-mtls
+  namespace: mesh-demo
+spec:
+  mtls:
+    mode: STRICT

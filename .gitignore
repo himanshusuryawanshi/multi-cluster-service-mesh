@@ -1,0 +1,27 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+crash.log
+override.tf
+override.tf.json
+
+# Sensitive files
+*.pem
+*.key
+.env
+
+# Editor droppings
+*.save
+*.bak
+.DS_Store
+# GitOps deploy keys & local operational artifacts (never commit)
+config-sync-deploy-key*
+*.kubeconfig
+kubeconfig*
+mesh-diag*
+bug-report*
+*.tfplan
+tfplan*

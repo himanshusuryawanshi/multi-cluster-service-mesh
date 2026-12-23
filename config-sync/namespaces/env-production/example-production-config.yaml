@@ -1,0 +1,11 @@
+# Environment-specific example: applied ONLY to the production cluster.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: environment-config
+  namespace: mesh-demo
+  annotations:
+    configsync.gke.io/cluster-name-selector: production
+data:
+  environment: production
+  log-level: warn

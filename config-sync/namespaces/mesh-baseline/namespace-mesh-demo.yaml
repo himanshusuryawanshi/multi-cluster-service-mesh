@@ -1,0 +1,13 @@
+# Mesh baseline: the demo workload namespace, applied to ALL clusters.
+# istio-injection=enabled -> managed Cloud Service Mesh injects sidecars
+# (TRAFFIC_DIRECTOR implementation uses the default injection label; no
+# revision labels). Created/owned by Config Sync — do not kubectl-edit.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mesh-demo
+  labels:
+    istio-injection: "enabled"
+    app.kubernetes.io/part-of: mesh-governance
+  annotations:
+    managed-by: config-sync
