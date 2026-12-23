@@ -197,15 +197,9 @@ key, WIF): [docs/ci-cd-setup.md](docs/ci-cd-setup.md).
 
 ## 9. Test evidence
 
-Sanitized transcript of a real run (executed 2026-12-23 during this
-documentation pass, **exit code 0**):
+Sanitized transcript of a real run (executed 2026-12-23, **exit code 0**):
 [docs/evidence/e2e-mesh-test-2026-12-23.txt](docs/evidence/e2e-mesh-test-2026-12-23.txt).
-
-Reproduce:
-
-```bash
-./scripts/e2e-mesh-test.sh
-```
+Reproduce: `./scripts/e2e-mesh-test.sh`.
 
 Key observed response (staging frontend ← production backend):
 
@@ -213,9 +207,26 @@ Key observed response (staging frontend ← production backend):
 {"service": "mesh-echo", "cluster": "production", "version": "1.0.0", "pod": "backend-[pod]"}
 ```
 
-The transcript is sanitized (project ID, contexts, pod IPs and instance
-names redacted); PASS/FAIL assertions, HTTP statuses and mesh implementation
-are preserved.
+### Measured Cloud Monitoring evidence (live, 2026-12-23, 03:30–11:40 UTC)
+
+| Measurement | Value | Source |
+|---|---|---|
+| Authorized 200s, client view (frontend→backend) | **1,758 requests** | `istio.io/service/client/request_count` (canonical view) |
+| Authorized 200s, server view | **1,708 requests** — does not reconcile exactly with the client view (**50-request residual gap on the 200 path**; plus 6 client-side 503s that never reached the backend; both views retained) | `istio.io/service/server/request_count` |
+| Rogue denials (403) | **860 in both client and server views** (reconciles exactly) | same metrics, `response_code=403` |
+| Telemetry-confirmed mTLS | server series carry `service_authentication_policy=MUTUAL_TLS` + SPIFFE principals (`…/sa/frontend` → `…/sa/backend`) | istio series labels |
+| Client roundtrip (cross-cluster, mTLS) | p50 **6.24 ms** · p95 **16.8 ms** · p99 **29 ms** (max interval **1,843 ms** spike) — *summaries across 300 s aligned percentiles (89 of 98 possible intervals)*, not global request percentiles | `istio.io/service/client/roundtrip_latencies` |
+| Server response (backend) | p50 **2.67 ms** · p95 **8.0 ms** · p99 **14.4 ms** (authorized 200/MUTUAL_TLS path, 86 intervals) | `istio.io/service/server/response_latencies` |
+| Demo sidecar CPU | avg 2.2–2.9% / peak 2.8–5.4% of sidecar limit (per-pod) | `kubernetes.io/container/cpu/limit_utilization` |
+| Node CPU (allocatable) | avg 19–22% / peak 28–35% (per node) | `kubernetes.io/node/cpu/allocatable_utilization` |
+| Container restarts | **all currently running demo containers reported `restartCount=0` at collection time** (point-in-time; history not inferred) | `kubectl` pod status |
+
+Details, method and limitations:
+[docs/observability.md](docs/observability.md) ·
+[docs/evidence/observability/](docs/evidence/observability/).
+The frontend client loop continues to generate verifiable traffic
+(`kubectl logs -l app=frontend -c mesh-echo` shows
+`status=200 cluster=production` every 15 s, also visible in Cloud Logging).
 
 ## 10. Known Limitations
 

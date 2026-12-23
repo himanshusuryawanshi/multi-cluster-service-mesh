@@ -1,0 +1,40 @@
+# Latency percentiles — Cloud Monitoring v3 timeSeries.list
+# Window: 2026-12-23T03:30:00Z .. 2026-12-23T11:40:00Z (UTC) · alignment 300s
+#
+# METHODOLOGY (corrected): ALIGN_PERCENTILE_50/95/99 emits ONE percentile per
+# 300-second alignment interval — these are NOT global request percentiles.
+# "mean-of-interval-percentiles" below is the arithmetic mean of those
+# per-interval percentile values (a summary across five-minute aligned
+# percentiles), not a p50/p95/p99 of the underlying request distribution.
+# No cross-series reduction was performed; each row is a single time series.
+#
+# FILTER: authorized path only — metric.label.response_code="200" AND
+# metric.label.service_authentication_policy="MUTUAL_TLS"
+# (server view). The client view has response_code=200 but its
+# service_authentication_policy label reads "unknown" on the canonical series.
+#
+# Full label evidence on the authorized path (server p99 series):
+#   source_principal  = spiffe://<trust-domain>/ns/mesh-demo/sa/frontend
+#   destination_principal = spiffe://<trust-domain>/ns/mesh-demo/sa/backend
+#   source/destination_workload_name = frontend / backend
+#   response_code = 200 · request_protocol = http · port 8080
+#   proxy_version = 1.20.8-asm.173 · mesh_uid = proj-524925087
+# Rogue-path series (separate): source_principal=...sa/rogue-client,
+#   response_code=403, service_authentication_policy=MUTUAL_TLS,
+#   p99 latest = 0.99 ms (denials are fast — no upstream hop).
+#
+# metric | view | aligner | intervals | latest | min | max | mean-of-interval-percentiles (ms)
+istio.io/service/server/response_latencies,server (authorized 200/MUTUAL_TLS),p50,86,2.67,1.00,3.00,1.54
+istio.io/service/server/response_latencies,server (authorized 200/MUTUAL_TLS),p95,86,8.00,2.00,23.20,2.97
+istio.io/service/server/response_latencies,server (authorized 200/MUTUAL_TLS),p99,86,14.40,3.95,30.24,7.96
+istio.io/service/client/roundtrip_latencies,client (code=200),p50,89,6.24,6.00,6.67,6.20
+istio.io/service/client/roundtrip_latencies,client (code=200),p95,89,16.80,7.80,537.60,32.33
+istio.io/service/client/roundtrip_latencies,client (code=200),p99,89,28.96,7.96,1843.20,102.98
+# INTERVAL COVERAGE: window = 8h10m = 98 possible 5-minute intervals;
+# client reported 89, server 86. Coverage is incomplete: early intervals had
+# genuinely no traffic (deployment-recovery period); the remainder cannot be
+# attributed between no-traffic and missing telemetry.
+# units: milliseconds. Client-view min/max were not captured separately for
+# p50/p95 in the final query (latest + mean recorded); client p99 min 7.96 /
+# max 1843.20 captured. The client max reflects shared-core CPU throttling
+# and the cross-cluster hop.

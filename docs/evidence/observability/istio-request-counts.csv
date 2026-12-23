@@ -1,0 +1,59 @@
+# Istio request-count reconciliation — Cloud Monitoring v3 timeSeries.list
+# Window: 2026-12-23T03:30:00Z .. 2026-12-23T11:40:00Z (UTC) · no aggregation
+# (raw DELTA points summed per series)
+#
+# CRITICAL: these metrics are published under TWO monitored resource types:
+#   istio_canonical_service — mesh-canonical view; DELTA points (~65s cadence);
+#     sums are the authoritative request counts.
+#   k8s_pod / k8s_container — pod/container view; values are CUMULATIVE-to-date
+#     (latest points equal the canonical totals); summing them is meaningless
+#     and was an error in the first evidence pass.
+#
+# === A. Authorized path: staging frontend -> production backend (200) ===
+# istio_canonical_service, client/request_count, response_code=200:
+#   1 series, 442 points (~65s cadence), total = 1758
+# istio_canonical_service, server/request_count, response_code=200:
+#   1 series, total = 1708
+# labels (server view): source_principal=spiffe://<trust-domain>/ns/mesh-demo/sa/frontend
+#   destination_principal=spiffe://<trust-domain>/ns/mesh-demo/sa/backend
+#   service_authentication_policy=MUTUAL_TLS, response_code=200, request_protocol=http
+# RECONCILIATION: client total 2624 vs server total 2568 (difference 56).
+#   Explained subset: 6 client-side 503s (Envoy-generated "no healthy upstream"
+#   during the deployment-recovery window; never reached the backend, hence
+#   server 503 = 0). Remaining unexplained difference after excluding local
+#   503s: 50 requests — all on the HTTP 200 path (client 1758 vs server 1708),
+#   ~2.9% of client 200s. Differing collection cadences and sampling are
+#   possible explanations, but the discrepancy could not be conclusively
+#   attributed. Both raw perspectives retained.
+#   Do not manufacture a single success rate from these two views.
+# WINDOW: 2026-12-23T03:30Z..11:40Z UTC = 8h10m = 98 possible 5-minute
+#   intervals; client reported 89, server 86. Interval coverage is incomplete:
+#   early-window intervals fall in the deployment-recovery period (genuinely
+#   no traffic); the rest cannot be attributed between no-traffic and missing
+#   telemetry from the collected data.
+#
+# === B. Rogue client -> backend denials (403) ===
+# istio_canonical_service client AND server, response_code=403: total = 860 EACH
+#   (reconciles exactly). Labels confirm source_principal=...sa/rogue-client,
+#   service_authentication_policy=MUTUAL_TLS (rogue connected via mTLS, denied
+#   by AuthorizationPolicy). k8s_pod cumulative latest = 860 (matches).
+#
+# === C. Transient 503 failures ===
+# istio_canonical_service client: 6 total (src_principal=unknown — Envoy
+#   generated them locally). server: 0 (never reached the backend).
+#
+# === Pod/container-view cumulative anomaly ===
+# k8s_pod client 200: cumulative latest = 1755 (≈ canonical 1758) ✓
+# k8s_pod client 403: cumulative latest = 860 ✓
+# k8s_container server 200: cumulative series with implausibly large values
+#   (366k) — flagged as a telemetry inconsistency for the Google support case.
+metric_type,resource_type,response_code,cluster,series_count,points,total_in_window,note
+istio.io/service/client/request_count,istio_canonical_service,200,-,1,442,1758,A: authorized frontend->backend
+istio.io/service/client/request_count,istio_canonical_service,403,-,1,428,860,B: rogue denied
+istio.io/service/client/request_count,istio_canonical_service,503,-,2,61,6,C: transient (client-side Envoy)
+istio.io/service/server/request_count,istio_canonical_service,200,-,1,172,1708,A: 50-request residual gap vs client view (unexplained after excluding 6 client-local 503s)
+istio.io/service/server/request_count,istio_canonical_service,403,-,1,86,860,B: reconciles exactly with client view
+istio.io/service/server/request_count,istio_canonical_service,503,-,0,0,0,C: none reached the backend
+istio.io/service/client/request_count,k8s_pod,200,staging,1,441,CUMULATIVE-latest=1755,view anomaly: cumulative values
+istio.io/service/client/request_count,k8s_pod,403,production,1,428,CUMULATIVE-latest=860,view anomaly: cumulative values
+istio.io/service/server/request_count,k8s_container,200,production,1,?,CUMULATIVE-sum=366287,view anomaly: flagged for support case

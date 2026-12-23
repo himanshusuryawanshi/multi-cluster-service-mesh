@@ -1,0 +1,45 @@
+# GKE resource utilization — Cloud Monitoring v3 timeSeries.list
+# Window: 2026-12-23T03:30:00Z .. 2026-12-23T11:40:00Z (UTC) · alignment 300s · ALIGN_MEAN
+#
+# SCOPE CLARIFICATION: series exist for LIVE and since-deleted pods. The table
+# below reports LIVE pods only (Kubernetes-verified at collection time):
+#   frontend-… (staging), backend-… (production), rogue-client-… (production)
+# Dead-pod series (superseded ReplicaSets, ImagePullBackOff pod) are excluded.
+#
+# Aggregation semantics: "avg" is the mean of 300s-aligned values ACROSS TIME
+# for that single series (per container/pod); "peak" is the max aligned value.
+# No cross-container or cross-node averaging was applied — each row is one
+# time series.
+#
+# The application containers are BestEffort (no requests/limits set): they
+# have NO cpu/limit_utilization series. limit_utilization series exist only
+# for the injected istio-proxy sidecars (limits come from the injection
+# template). memory used_bytes series exist for every container (the metric
+# has multiple label-dimension variants — 30 series across 7 live+dead pods).
+#
+# Pod/container restarts: ALL CURRENTLY RUNNING demo containers reported
+# restartCount=0 at the time of collection (verified via Kubernetes status /
+# kubectl). Point-in-time observation; historical restart behaviour is NOT
+# inferred from current status.
+#
+# metric | scope | avg | peak | unit
+kubernetes.io/container/cpu/limit_utilization,istio-proxy (frontend, staging),0.0289,0.0540,fraction of sidecar CPU limit
+kubernetes.io/container/cpu/limit_utilization,istio-proxy (backend, production),0.0225,0.0343,fraction of sidecar CPU limit
+kubernetes.io/container/cpu/limit_utilization,istio-proxy (rogue-client, production),0.0216,0.0321,fraction of sidecar CPU limit
+kubernetes.io/container/memory/used_bytes,mesh-echo app (frontend),11.29,16.83,MiB
+kubernetes.io/container/memory/used_bytes,istio-proxy (frontend),42.66,55.49,MiB
+kubernetes.io/container/memory/used_bytes,mesh-echo app (backend),6.82,14.07,MiB
+kubernetes.io/container/memory/used_bytes,istio-proxy (backend),43.73,48.03,MiB
+kubernetes.io/container/memory/used_bytes,mesh-echo app (rogue),5.91,9.42,MiB
+kubernetes.io/container/memory/used_bytes,istio-proxy (rogue),31.56,37.59,MiB
+# MiB conversion: bytes / 1048576.
+#
+# Node-level (one series per node; node names redacted to node-0/node-1):
+kubernetes.io/node/cpu/allocatable_utilization,staging node-0,0.216,0.268,fraction of allocatable CPU
+kubernetes.io/node/cpu/allocatable_utilization,staging node-1,0.206,0.337,fraction of allocatable CPU
+kubernetes.io/node/cpu/allocatable_utilization,production node-0,0.194,0.353,fraction of allocatable CPU
+kubernetes.io/node/cpu/allocatable_utilization,production node-1,0.190,0.287,fraction of allocatable CPU
+kubernetes.io/node/memory/allocatable_utilization,staging nodes (working-set series),0.628,0.676,fraction of allocatable memory
+kubernetes.io/node/memory/allocatable_utilization,production nodes (working-set series),0.615,0.683,fraction of allocatable memory
+# node memory: the metric emits two series per node (usage + working-set
+# variants); the working-set series is the meaningful capacity signal.
