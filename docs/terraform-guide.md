@@ -117,12 +117,14 @@ file before proceeding.
 
    ```bash
    cd terraform
-   terraform init -backend-config="bucket=${STATE_BUCKET}"
+   terraform init \
+     -migrate-state \
+     -backend-config="bucket=${STATE_BUCKET}"
    ```
 
-   Where `STATE_BUCKET` is the bucket name from step 1 (e.g.
-   `your-gcp-project-id-tfstate`). Do not use `-force-copy` unless you have
-   reviewed the destination bucket and are certain no state exists there.
+   Use the `STATE_BUCKET` value defined in the Invocation section above.
+   Do not use `-force-copy` unless you have reviewed the destination bucket
+   and are certain no state exists there.
 
 4. **Review the post-migration plan** for unexpected changes:
 
