@@ -38,9 +38,10 @@ jobs:
         run: |
           terraform -chdir=terraform init -input=false
           terraform -chdir=terraform validate
-      - name: Module tests (mocked provider)
+      - name: Module tests (mocked provider — init each dir first)
         run: |
           for module in networking gke fleet security service-mesh config-management observability; do
+            terraform -chdir="terraform/modules/$module" init -input=false
             terraform -chdir="terraform/modules/$module" test
           done
       - name: Root tests

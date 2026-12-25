@@ -2,7 +2,7 @@
 
 - Status: Accepted (2026-12-15)
 - Deciders: platform owner (you) with platform engineer (me)
-- Relates to: docs/architecture.md §3, docs/networking.md
+- Relates to: README.md (architecture), docs/networking.md
 
 ## Context
 

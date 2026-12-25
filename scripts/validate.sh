@@ -19,6 +19,9 @@ terraform -chdir=terraform validate || fail=1
 
 step "Terraform: module tests (mocked provider — no GCP contact)"
 for module in networking gke fleet security service-mesh config-management observability; do
+  # terraform test requires init inside each module dir (provider download +
+  # lock file) — the root init does NOT cover standalone module runs.
+  terraform -chdir="terraform/modules/$module" init -input=false >/dev/null 2>&1
   terraform -chdir="terraform/modules/$module" test 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -E 'Success!|Failure!' || fail=1
 done
 

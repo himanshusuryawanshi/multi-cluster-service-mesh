@@ -170,8 +170,8 @@ config-sync/          GitOps source of truth (per-cluster selectors)
 kubernetes/apps/      mesh-echo demo app (Dockerfile + app.py)
 scripts/              setup · validate · deploy · destroy · sign-attest ·
                       e2e-mesh-test · bootstrap-backend · validators
-docs/                 architecture, networking, gap analysis, ADRs, guides,
-                      evidence/
+docs/                 architecture diagram, networking, troubleshooting,
+                      observability runbook, ADRs, guides, evidence/
 .github/workflows/    validate (PR/main) · apply (gated) · release-sign (WIF)
 ```
 
@@ -277,7 +277,7 @@ Current run-rate ≈ **$245/month** (3 cluster fees − one free-tier credit,
 usage-based NAT processing ($0.045/GiB) and internet egress (~$0.12/GiB).
 Levers: scale node pools down when idle, destroy between sessions
 (`scripts/destroy.sh`, double-confirmed). Full reconciliation:
-[docs/COMPLETION_GAP_ANALYSIS.md](docs/COMPLETION_GAP_ANALYSIS.md).
+[docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## 12. Cleanup and safety notes
 

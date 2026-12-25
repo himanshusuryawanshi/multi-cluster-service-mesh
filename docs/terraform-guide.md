@@ -48,7 +48,7 @@ terraform apply tfplan         # only after you have reviewed and approved
   entry → next `apply` creates cluster, network allocation, fleet membership,
   mesh enrollment. **Remove** an entry → next `apply` destroys exactly that
   cluster (see the safe removal procedure in
-  [cleanup-guide.md](./cleanup-guide.md) once written, Stage 13).
+  the teardown safety notes in `scripts/destroy.sh` and the README cleanup section).
 - Production has `deletion_protection = true`: a `terraform destroy` that
   would delete it fails unless the flag is explicitly set to `false` in a
   reviewed change.

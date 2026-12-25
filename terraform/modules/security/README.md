@@ -29,7 +29,7 @@ edits. Verify anytime: `gcloud container binauthz policy export`.
 
 ## Build → sign → attest → deploy workflow
 
-**Use the script**: [`scripts/sign-attest.sh`](../../scripts/sign-attest.sh) implements
+**Use the script**: [`scripts/sign-attest.sh`](../../../scripts/sign-attest.sh) implements
 the full workflow with the flags verified against gcloud 567.0.0 and
 position-independent public-key-ID selection (correct with one OR multiple
 retained keys). Reference commands:
