@@ -15,13 +15,13 @@ terraform/
 ├── outputs.tf                # planned clusters preview, enabled APIs
 ├── terraform.tfvars          # real values — gitignored, never commit
 ├── terraform.tfvars.example  # tracked template
-└── modules/                  # implemented stage by stage
-    ├── networking/           # Stage 3
-    ├── gke/                  # Stage 4
-    ├── fleet/                # Stage 5
-    ├── security/             # Stage 6
-    ├── service-mesh/         # Stage 7
-    └── observability/        # Stage 9
+└── modules/
+    ├── networking/           # VPC, subnets, secondary ranges, NAT, firewall
+    ├── gke/                  # cluster and node-pool provisioning
+    ├── fleet/                # Fleet membership and governance
+    ├── security/             # Artifact Registry, KMS, Binary Authorization
+    ├── service-mesh/         # managed Cloud Service Mesh configuration
+    └── observability/        # dashboards, alerts, log retention
 ```
 
 ## Operating workflow
@@ -37,7 +37,10 @@ terraform apply tfplan         # only after you have reviewed and approved
 
 - `terraform.tfvars` is gitignored. Commit only `terraform.tfvars.example`.
 - Every apply is a deliberate, human-approved action. The GitHub Actions
-  workflow (Stage 11) enforces plan-on-PR and manual-approval apply.
+  Pull-request workflows run static validation (formatting, tests, Config Sync
+checks) without GCP credentials. Authenticated Terraform planning remains
+gated until a remote backend and WIF are configured. Deployment is manual
+and approval-gated.
 
 ## Cluster lifecycle model
 
@@ -60,26 +63,78 @@ terraform apply tfplan         # only after you have reviewed and approved
 `terraform.tfstate` stays on this machine, gitignored. Acceptable for a single
 developer; it means state is not shareable and can be lost.
 
-### Phase 2 (documented bootstrap): GCS backend
+### Phase 2 (available): GCS backend bootstrap
 
-Run **once**, before switching backends (deliberately decoupled to avoid the
-circular dependency of defining the state bucket inside the state):
+The script `scripts/bootstrap-backend.sh` creates a versioned, access-
+controlled GCS bucket for Terraform state. It is a **separate, billable GCP
+operation** — running it creates a real bucket and requires explicit
+approval. The script refuses to run without the `--yes` flag.
+
+**Prerequisites**: `gcloud` authenticated with Owner (or equivalent storage
+admin) on the target project.
+
+**Invocation**:
 
 ```bash
-# 1. Create a versioned, access-controlled bucket (script arrives in Stage 11):
-gcloud storage buckets create gs://cycleft-517515-tfstate \
-  --location=us-central1 \
-  --uniform-bucket-level-access \
-  --public-access-prevention
+PROJECT_ID="your-gcp-project-id"
+STATE_BUCKET="${PROJECT_ID}-tfstate"
 
-gcloud storage buckets update gs://cycleft-517515-tfstate --versioning
-
-# 2. Uncomment the backend "gcs" block in terraform/versions.tf,
-#    set bucket = "cycleft-517515-tfstate"
-
-# 3. Migrate state:
-terraform init -migrate-state
+scripts/bootstrap-backend.sh --project "$PROJECT_ID" --yes
 ```
+
+**What the script does**:
+1. Creates `gs://<PROJECT_ID>-tfstate` with uniform bucket-level access and
+   public-access prevention.
+2. Enables object versioning.
+3. Prints the follow-up steps (below).
+
+**What it does NOT do**: modify IAM, enable APIs, or touch Terraform state.
+State migration is a separate, reviewed operation — back up the local state
+file before proceeding.
+
+**After the script completes** (manual, reviewed steps):
+
+1. **Back up local state securely outside the repository** (restrictive
+   permissions; the state file contains resource metadata and must never be
+   committed):
+
+   ```bash
+   cp terraform/terraform.tfstate /secure-off-repo-location/terraform.tfstate.pre-migration
+   chmod 600 /secure-off-repo-location/terraform.tfstate.pre-migration
+   ```
+
+2. **Edit `terraform/versions.tf`**: uncomment the backend block, leaving the
+   bucket name to be supplied at init time (do not hardcode it in HCL):
+
+   ```hcl
+   backend "gcs" {
+     prefix = "mesh-governance/terraform"
+   }
+   ```
+
+3. **Migrate state** — keep this interactive so Terraform can ask for
+   confirmation if the bucket is not empty:
+
+   ```bash
+   cd terraform
+   terraform init -backend-config="bucket=${STATE_BUCKET}"
+   ```
+
+   Where `STATE_BUCKET` is the bucket name from step 1 (e.g.
+   `your-gcp-project-id-tfstate`). Do not use `-force-copy` unless you have
+   reviewed the destination bucket and are certain no state exists there.
+
+4. **Review the post-migration plan** for unexpected changes:
+
+   ```bash
+   terraform plan
+   ```
+
+   Expected: **0 to add, 0 to destroy**. The only previously observed
+   difference was etag-only drift on the two `google_monitoring_dashboard`
+   resources (the Monitoring API re-tags dashboards on access) — harmless,
+   no apply needed. **Do not run `terraform apply` automatically**; review
+   any diff manually before acting.
 
 Terraform authenticates to GCS with your `gcloud` ADC credentials — no keys
 involved. State may contain non-secret resource metadata but never contains

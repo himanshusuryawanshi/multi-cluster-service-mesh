@@ -1,10 +1,10 @@
 # Networking Design
 
-> Status: **Approved design** (Stage 1). Implementation lands in Stage 3
-> (`terraform/modules/networking/`). All CIDR values in this document were
-> validated against the GCP environment audited in Stage 0.
+> Status: **Implemented**. All CIDR values in this document were validated
+> against the live GCP environment and are enforced by the Terraform
+> configuration.
 
-## 1. Constraints discovered in Stage 0
+## 1. Constraints discovered during the initial environment audit
 
 | Fact | Consequence |
 |---|---|
@@ -101,7 +101,7 @@ than 8 additional clusters is rejected by input validation.
 - Within each cluster: nodes/pods/services/CP disjoint by construction.
 - Against the `default` network: `10.10.0.0/16` ∩ `10.128.0.0/9` = ∅.
 - The networking module additionally asserts non-overlap at plan time using
-  Terraform preconditions (implemented Stage 3).
+  Terraform preconditions.
 
 ## 6. Cloud NAT
 
@@ -173,7 +173,7 @@ cluster node tags** — our rules implement exactly that, scoped to our VPC.
 
 | Rule | Direction | Source → Target | Protocol/Ports | Purpose |
 |---|---|---|---|---|
-| `allow-cross-cluster-pods` | ingress | all clusters' **pod CIDRs** (auto-derived) → nodes tagged `gke-nodes` | TCP, UDP, ICMP, ESP, AH, SCTP (priority 900) | Network-layer containment for cross-cluster pod traffic: keeps the L3 blast radius to our pod CIDRs. **Dataplane V2 caveat (Stage 12)**: DPv2 NetworkPolicy never matches pod traffic via `ipBlock`, so the Kubernetes-layer policy does NOT rely on these CIDRs — in-cluster admission is governed by the mesh (STRICT mTLS + AuthorizationPolicy); this VPC rule remains the outer containment |
+| `allow-cross-cluster-pods` | ingress | all clusters' **pod CIDRs** (auto-derived) → nodes tagged `gke-nodes` | TCP, UDP, ICMP, ESP, AH, SCTP (priority 900) | Network-layer containment for cross-cluster pod traffic: keeps the L3 blast radius to our pod CIDRs. **Dataplane V2 caveat**: DPv2 NetworkPolicy never matches pod traffic via `ipBlock`, so the Kubernetes-layer policy does NOT rely on these CIDRs — in-cluster admission is governed by the mesh (STRICT mTLS + AuthorizationPolicy); this VPC rule remains the outer containment |
 | `allow-mesh` | ingress | all clusters' pod CIDRs → `gke-nodes` | TCP 15001, 15006, 15008, 15012, 15014, 15020, 15021, 15090 | Explicit audit subset of the above — the mesh-critical ports, documented individually |
 | `allow-health-checks` | ingress | `35.191.0.0/16`, `130.211.0.0/22` → `gke-nodes` | TCP | Google health-checkers for LB/NEG backends |
 | `allow-iap-ssh` | ingress | `35.235.240.0/20` → tagged `ssh-via-iap` | TCP 22 | IAP-tunnelled SSH; dormant — no VM carries the tag by default |
@@ -187,7 +187,7 @@ Hardening option: `esp`/`ah`/`sctp` exist in Google's official rule to avoid
 breaking IPsec/SCTP workloads; a hardened variant may drop them once workload
 protocols are known. TCP/UDP/ICMP must stay.
 
-Stage 4 contract: the GKE module must tag all node pools with **`gke-nodes`**.
+GKE module contract: node pools must be tagged **`gke-nodes`**.
 
 ## 7a. Pod capacity verification
 
@@ -230,10 +230,11 @@ the blocking root precondition.
 
 Design choice: keep the default `110 pods/node` and restrict additional
 clusters to **2 nodes**. A four-node additional cluster would require
-explicitly setting `max_pods_per_node = 64` in the Stage 4 GKE configuration
-(/25 per node → 4 blocks in a /23) — that setting is **not assumed**; if Stage
-4 adopts it, the validation in `terraform/variables.tf` and the capacity locals
-in `terraform/locals.tf` must be updated together. Both guards are blocking
+explicitly setting `max_pods_per_node = 64` in the GKE configuration
+(a documented configuration option: /25 per node → 4 blocks in a /23).
+If adopted, the validation in
+`terraform/variables.tf` and the capacity locals in `terraform/locals.tf`
+must be updated together. Both guards are blocking
 (plan fails) and name the offending cluster.
 
 ### Aggregate CPU quota (CPUS_ALL_REGIONS = 10)
@@ -262,7 +263,7 @@ comfortable.
 - Enabled on each cluster subnet, sampled at 0.5, with 5s aggregation
   interval — enough to demonstrate traffic governance without doubling log
   costs. Metadata "include-all".
-- Flow logs land in Cloud Logging; the observability module (Stage 9) sets a
+- Flow logs land in Cloud Logging; the observability module sets a
   30-day retention on the `_Default` bucket, which contains them.
 
 ## 9. Private nodes & egress path
